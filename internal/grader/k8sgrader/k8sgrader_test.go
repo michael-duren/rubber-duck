@@ -271,6 +271,16 @@ func TestRegistryRunners(t *testing.T) {
 				if security["allowPrivilegeEscalation"] != false || security["capabilities"].(map[string]any)["drop"].([]any)[0] != "ALL" {
 					t.Fatal("capability isolation lost")
 				}
+				if security["readOnlyRootFilesystem"] != true {
+					t.Fatal("runner root filesystem must be read-only")
+				}
+				podSecurity := spec["securityContext"].(map[string]any)
+				if podSecurity["runAsNonRoot"] != true || podSecurity["runAsUser"] != float64(65534) {
+					t.Fatal("runner must run as a pinned non-root UID")
+				}
+				if podSecurity["seccompProfile"].(map[string]any)["type"] != "RuntimeDefault" {
+					t.Fatal("runner must use the RuntimeDefault seccomp profile")
+				}
 				limits := c["resources"].(map[string]any)["limits"].(map[string]any)
 				if limits["memory"] != "512Mi" || limits["cpu"] != "1" {
 					t.Fatal("resource caps changed")
