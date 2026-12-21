@@ -260,6 +260,17 @@ func (g *Grader) createPod(ctx context.Context, name, image, pullPolicy, codeFil
 			"restartPolicy":                "Never",
 			"activeDeadlineSeconds":        activeDeadlineSeconds,
 			"automountServiceAccountToken": false,
+			// Satisfies the duck namespace's "restricted" Pod Security level.
+			// The runner images already say USER nobody, but the kubelet can
+			// only verify a numeric UID, so it is pinned here. RuntimeDefault
+			// seccomp filters the syscalls container escapes rely on; k3s
+			// otherwise runs pods unconfined.
+			"securityContext": map[string]any{
+				"runAsNonRoot":   true,
+				"runAsUser":      65534,
+				"runAsGroup":     65534,
+				"seccompProfile": map[string]any{"type": "RuntimeDefault"},
+			},
 			"containers": []map[string]any{{
 				"name":            "grade",
 				"image":           image,
@@ -277,8 +288,11 @@ func (g *Grader) createPod(ctx context.Context, name, image, pullPolicy, codeFil
 					"limits": map[string]any{"memory": "512Mi", "cpu": "1"},
 				},
 				// Parity with --cap-drop=ALL --security-opt=no-new-privileges.
+				// Read-only root: learner code can write only the /tmp tmpfs,
+				// which every runner already uses for HOME, the job and caches.
 				"securityContext": map[string]any{
 					"allowPrivilegeEscalation": false,
+					"readOnlyRootFilesystem":   true,
 					"capabilities":             map[string]any{"drop": []string{"ALL"}},
 				},
 			}},
